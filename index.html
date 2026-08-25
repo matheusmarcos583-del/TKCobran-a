@@ -1,0 +1,955 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>TK Cobranças - Painel de Gestão e Pagamentos</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- jsPDF para Recibos e Relatórios -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <style>
+        .modal { display: none; }
+        .modal.active { display: flex; }
+        .view-section { display: none; }
+        .view-section.active { display: block; }
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="bg-gray-100 font-sans text-gray-800">
+
+    <div class="flex h-screen overflow-hidden relative">
+        
+        <!-- Fundo Escuro para Menu Mobile -->
+        <div id="sidebarOverlay" class="fixed inset-0 bg-black bg-opacity-50 z-30 hidden md:hidden" onclick="toggleSidebar()"></div>
+
+        <!-- Sidebar Menu -->
+        <aside id="sidebar" class="fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 transition-transform duration-300 w-64 bg-gray-900 text-white flex flex-col z-40 h-full">
+            <div class="p-6 flex justify-between items-center">
+                <h2 class="text-xl font-bold text-blue-400"><i class="fas fa-wallet mr-2"></i>TK Cobranças</h2>
+                <button class="md:hidden text-gray-400 hover:text-white" onclick="toggleSidebar()">
+                    <i class="fas fa-times fa-lg"></i>
+                </button>
+            </div>
+            <nav class="flex-1 px-4 space-y-1 overflow-y-auto hide-scrollbar">
+                <button onclick="switchView('painel')" class="nav-btn w-full text-left px-4 py-3 bg-gray-800 rounded-lg hover:bg-gray-700 transition flex items-center font-medium"><i class="fas fa-chart-line mr-3 w-5 text-blue-400"></i> Painel Inicial</button>
+                <button onclick="switchView('devedores')" class="nav-btn w-full text-left px-4 py-3 rounded-lg hover:bg-gray-700 transition flex items-center font-medium"><i class="fas fa-users mr-3 w-5 text-purple-400"></i> Devedores</button>
+                <button onclick="switchView('funcionarios')" class="nav-btn w-full text-left px-4 py-3 rounded-lg hover:bg-gray-700 transition flex items-center font-medium"><i class="fas fa-user-shield mr-3 w-5 text-orange-400"></i> Funcionários</button>
+                <button onclick="switchView('gateway')" class="nav-btn w-full text-left px-4 py-3 rounded-lg hover:bg-gray-700 transition flex items-center font-medium"><i class="fas fa-credit-card mr-3 w-5 text-yellow-400"></i> Gateway de Pagamento</button>
+                <button onclick="switchView('relatorios')" class="nav-btn w-full text-left px-4 py-3 rounded-lg hover:bg-gray-700 transition flex items-center font-medium"><i class="fas fa-chart-pie mr-3 w-5 text-green-400"></i> Relatórios</button>
+                <button onclick="switchView('assinatura')" class="nav-btn w-full text-left px-4 py-3 rounded-lg hover:bg-gray-700 transition flex items-center font-medium"><i class="fas fa-id-card mr-3 w-5 text-indigo-400"></i> Minha Assinatura</button>
+            </nav>
+            <div class="p-4 space-y-2 mb-4 md:mb-0 border-t border-gray-800">
+                <div class="bg-gray-800 p-3 rounded-lg text-xs mb-2">
+                    <span id="sidebarStatusPlano" class="text-blue-400 font-bold block mb-1"><i class="fas fa-circle text-[8px] mr-1"></i> Plano Gratuito</span>
+                    <p id="sidebarUsoTexto" class="text-gray-300">Devedores: 1/10 usados</p>
+                </div>
+                <button class="w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 px-4 rounded-lg text-sm transition font-semibold" onclick="fazerBackup()"><i class="fas fa-cloud-arrow-up mr-2"></i> Backup Dados</button>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="flex-1 flex flex-col w-full h-full overflow-y-auto">
+            
+            <!-- Topbar -->
+            <header class="bg-white shadow p-4 flex justify-between items-center gap-4 z-10 sticky top-0">
+                <div class="flex items-center w-full md:w-auto gap-3">
+                    <button class="md:hidden text-gray-600 focus:outline-none p-2 -ml-2" onclick="toggleSidebar()">
+                        <i class="fas fa-bars text-xl"></i>
+                    </button>
+                    <div class="flex flex-1 items-center bg-gray-100 rounded-lg px-3 py-2 w-full md:w-80">
+                        <i class="fas fa-search text-gray-400"></i>
+                        <input type="text" id="inputBusca" placeholder="Pesquisar por nome..." oninput="filtrarDados()" class="bg-transparent border-none outline-none ml-2 w-full text-base">
+                    </div>
+                </div>
+                
+                <div class="flex space-x-2 md:space-x-3 items-center">
+                    <button class="bg-blue-600 text-white px-3 md:px-4 py-2 rounded-lg font-semibold hover:bg-blue-700 transition shadow-sm text-sm flex items-center" onclick="abrirModalDevedor()">
+                        <i class="fas fa-user-plus md:mr-2"></i><span class="hidden md:inline">Devedor</span>
+                    </button>
+                    <button class="bg-green-600 text-white px-3 md:px-4 py-2 rounded-lg font-semibold hover:bg-green-700 transition shadow-sm text-sm flex items-center" onclick="abrirModalDivida()">
+                        <i class="fas fa-plus md:mr-2"></i><span class="hidden md:inline">Dívida</span>
+                    </button>
+                </div>
+            </header>
+
+            <!-- 1. PAINEL INICIAL -->
+            <div id="view-painel" class="view-section active p-4 md:p-6 pb-20">
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6 mb-6">
+                    <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-blue-500">
+                        <p class="text-xs md:text-sm text-gray-500 font-semibold uppercase">Total a Receber</p>
+                        <h3 id="cardTotalReceber" class="text-xl md:text-2xl font-bold text-gray-700">R$ 0,00</h3>
+                    </div>
+                    <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-purple-500">
+                        <p class="text-xs md:text-sm text-gray-500 font-semibold uppercase">Qtd de Devedores</p>
+                        <h3 id="cardQtdDevedores" class="text-xl md:text-2xl font-bold text-gray-700">0</h3>
+                    </div>
+                    <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-red-500">
+                        <p class="text-xs md:text-sm text-gray-500 font-semibold uppercase">Dívidas Vencidas (c/ juros)</p>
+                        <h3 id="cardDividasVencidas" class="text-xl md:text-2xl font-bold text-red-600">R$ 0,00</h3>
+                    </div>
+                    <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-green-500">
+                        <p class="text-xs md:text-sm text-gray-500 font-semibold uppercase">Recebido no Mês</p>
+                        <h3 id="cardRecebidoMes" class="text-xl md:text-2xl font-bold text-green-600">R$ 0,00</h3>
+                    </div>
+                </div>
+
+                <!-- Tabela de Dívidas -->
+                <div class="bg-white rounded-xl shadow-sm overflow-hidden w-full">
+                    <div class="p-4 border-b flex justify-between items-center bg-gray-50">
+                        <h3 class="font-bold text-gray-800">Controle de Dívidas</h3>
+                        <div class="flex gap-2">
+                            <select id="filtroStatus" onchange="renderizarTabela()" class="border rounded px-2 py-1 text-xs bg-white outline-none font-medium">
+                                <option value="">Todos Status</option>
+                                <option value="pendente">Pendente / Vencido</option>
+                                <option value="pago">Pago</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse min-w-[750px]">
+                            <thead>
+                                <tr class="bg-gray-50 text-gray-500 text-xs uppercase border-b">
+                                    <th class="p-4">Devedor</th>
+                                    <th class="p-4">Motivo</th>
+                                    <th class="p-4">Valor Original</th>
+                                    <th class="p-4">Saldo Atualizado</th>
+                                    <th class="p-4">Vencimento</th>
+                                    <th class="p-4">Status</th>
+                                    <th class="p-4 text-center">Ações (Pix / Boleto / WhatsApp)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tabelaDividasBody" class="text-sm divide-y divide-gray-100">
+                                <!-- Preenchido via JS -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. DEVEDORES -->
+            <div id="view-devedores" class="view-section p-4 md:p-6 pb-20">
+                <div class="flex justify-between items-center mb-6">
+                    <div>
+                        <h2 class="text-xl md:text-2xl font-bold text-gray-800">Gerenciar Devedores</h2>
+                        <p class="text-sm text-gray-500">Lista de clientes cadastrados</p>
+                    </div>
+                    <button class="bg-blue-600 text-white px-4 py-2 rounded-lg font-semibold text-sm shadow hover:bg-blue-700" onclick="abrirModalDevedor()">+ Novo Devedor</button>
+                </div>
+                <div id="gridDevedores" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+            </div>
+
+            <!-- 3. FUNCIONÁRIOS -->
+            <div id="view-funcionarios" class="view-section p-4 md:p-6 pb-20">
+                <div class="flex justify-between items-center mb-6">
+                    <div>
+                        <h2 class="text-xl md:text-2xl font-bold text-gray-800">Controle de Funcionários</h2>
+                        <p class="text-sm text-gray-500">Operadores com acesso restrito para lançamento</p>
+                    </div>
+                    <button class="bg-orange-600 text-white px-4 py-2 rounded-lg font-semibold text-sm shadow hover:bg-orange-700" onclick="abrirModalFuncionario()">+ Novo Funcionário</button>
+                </div>
+                <div id="gridFuncionarios" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+            </div>
+
+            <!-- 4. GATEWAY DE PAGAMENTO -->
+            <div id="view-gateway" class="view-section p-4 md:p-6 pb-20">
+                <h2 class="text-xl md:text-2xl font-bold text-gray-800 mb-2">Configuração do Gateway de Pagamento</h2>
+                <p class="text-sm text-gray-500 mb-6">Conecte sua conta Asaas ou Mercado Pago para emissão automática de Pix e Boletos.</p>
+                
+                <div class="bg-white p-6 rounded-xl shadow-sm max-w-xl space-y-4">
+                    <div>
+                        <label class="block font-semibold mb-1 text-sm">Provedor de Pagamento</label>
+                        <select id="gatewayProvedor" class="w-full border rounded-lg p-3 text-base bg-white">
+                            <option value="asaas">Asaas (Recomendado para Boletos/Pix)</option>
+                            <option value="mercadopago">Mercado Pago</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-semibold mb-1 text-sm">Chave API / Token de Produção</label>
+                        <input type="password" id="gatewayToken" placeholder="$aact_YTU1... ou APP_USR-..." class="w-full border rounded-lg p-3 text-base">
+                    </div>
+                    <div>
+                        <label class="block font-semibold mb-1 text-sm">Chave Pix da Conta (Recebimento Direto)</label>
+                        <input type="text" id="gatewayPixKey" placeholder="CNPJ, E-mail ou Telefone" class="w-full border rounded-lg p-3 text-base">
+                    </div>
+                    <button onclick="salvarConfigGateway()" class="bg-blue-600 text-white px-5 py-3 rounded-lg font-semibold w-full hover:bg-blue-700 transition">Salvar Configurações</button>
+                </div>
+            </div>
+
+            <!-- 5. RELATÓRIOS -->
+            <div id="view-relatorios" class="view-section p-4 md:p-6 pb-20">
+                <h2 class="text-xl md:text-2xl font-bold text-gray-800 mb-6">Relatórios Financeiros</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="bg-white p-6 rounded-xl shadow-sm">
+                        <h3 class="font-bold text-gray-700 mb-4">Balanço Geral</h3>
+                        <div class="space-y-3 text-sm">
+                            <div class="flex justify-between border-b pb-2"><span class="text-gray-500">Total Recebido:</span> <strong id="relRecebido" class="text-green-600">R$ 0,00</strong></div>
+                            <div class="flex justify-between border-b pb-2"><span class="text-gray-500">Total Pendente:</span> <strong id="relPendente" class="text-blue-600">R$ 0,00</strong></div>
+                            <div class="flex justify-between border-b pb-2"><span class="text-gray-500">Total Vencido (com juros):</span> <strong id="relVencido" class="text-red-600">R$ 0,00</strong></div>
+                        </div>
+                    </div>
+                    <div class="bg-white p-6 rounded-xl shadow-sm">
+                        <h3 class="font-bold text-gray-700 mb-4">Exportar Relatórios & Dados</h3>
+                        <p class="text-sm text-gray-500 mb-4">Gere relatórios profissionais em PDF ou faça backup de segurança.</p>
+                        <div class="flex flex-wrap gap-3">
+                            <button onclick="gerarPDFRelatorio()" class="bg-red-50 text-red-600 border border-red-200 px-4 py-2.5 rounded-lg font-semibold text-sm flex items-center hover:bg-red-100"><i class="fas fa-file-pdf mr-2"></i> Baixar Relatório (PDF)</button>
+                            <button onclick="fazerBackup()" class="bg-blue-50 text-blue-600 border border-blue-200 px-4 py-2.5 rounded-lg font-semibold text-sm flex items-center hover:bg-blue-100"><i class="fas fa-download mr-2"></i> Baixar Backup (JSON)</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 6. MINHA ASSINATURA -->
+            <div id="view-assinatura" class="view-section p-4 md:p-6 pb-20">
+                <h2 class="text-xl md:text-2xl font-bold text-gray-800 mb-2">Plano e Assinatura</h2>
+                <p class="text-sm text-gray-500 mb-6">Evolua para o plano profissional do TK Cobranças para liberar recursos ilimitados.</p>
+                <div class="bg-gradient-to-r from-blue-600 to-indigo-700 text-white p-6 rounded-2xl shadow-lg mb-8 max-w-xl">
+                    <div class="flex justify-between items-start mb-4">
+                        <div>
+                            <span id="badgePlanoAtual" class="bg-blue-500 bg-opacity-40 text-xs px-3 py-1 rounded-full uppercase tracking-wider font-bold">Plano Gratuito</span>
+                            <h3 id="nomePlanoAtual" class="text-2xl font-extrabold mt-2">Até 10 Devedores</h3>
+                            <p class="text-blue-100 text-sm mt-1">Ideal para teste. Sem emissão de boletos por API.</p>
+                        </div>
+                        <div class="text-right">
+                            <span class="text-3xl font-bold">R$ 49,90</span><span class="text-xs text-blue-200">/mês</span>
+                        </div>
+                    </div>
+                    <button onclick="simularAssinatura()" id="btnAssinarPlano" class="w-full bg-white text-blue-700 font-bold py-3 rounded-xl shadow hover:bg-blue-50 transition">Assinar Plano Profissional Agora</button>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <!-- MODAIS -->
+    <!-- Modal Devedor -->
+    <div id="modalDevedor" class="modal fixed inset-0 bg-black bg-opacity-60 z-50 justify-center items-center p-4">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col">
+            <div class="flex justify-between items-center p-5 border-b">
+                <h3 class="text-xl font-bold">Novo Devedor</h3>
+                <button onclick="toggleModal('modalDevedor')" class="text-gray-400 hover:text-red-500 p-1"><i class="fas fa-times fa-lg"></i></button>
+            </div>
+            <div class="p-5 overflow-y-auto">
+                <form id="formDevedor" onsubmit="salvarDevedor(event)" class="space-y-4">
+                    <div><label class="block font-semibold mb-1 text-sm">Nome Completo</label><input type="text" id="devNome" class="w-full border rounded-lg p-3 text-base" required></div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div><label class="block font-semibold mb-1 text-sm">WhatsApp</label><input type="tel" id="devTel" class="w-full border rounded-lg p-3 text-base"></div>
+                        <div><label class="block font-semibold mb-1 text-sm">E-mail</label><input type="email" id="devEmail" class="w-full border rounded-lg p-3 text-base"></div>
+                    </div>
+                    <div><label class="block font-semibold mb-1 text-sm">Endereço</label><input type="text" id="devEnd" class="w-full border rounded-lg p-3 text-base"></div>
+                    <div class="pt-4 flex justify-end space-x-3 border-t">
+                        <button type="button" class="bg-gray-200 text-gray-800 px-5 py-3 rounded-lg font-semibold" onclick="toggleModal('modalDevedor')">Cancelar</button>
+                        <button type="submit" class="bg-blue-600 text-white px-5 py-3 rounded-lg font-semibold">Salvar</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Funcionário -->
+    <div id="modalFuncionario" class="modal fixed inset-0 bg-black bg-opacity-60 z-50 justify-center items-center p-4">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col">
+            <div class="flex justify-between items-center p-5 border-b">
+                <h3 class="text-xl font-bold">Novo Funcionário</h3>
+                <button onclick="toggleModal('modalFuncionario')" class="text-gray-400 hover:text-red-500 p-1"><i class="fas fa-times fa-lg"></i></button>
+            </div>
+            <div class="p-5 overflow-y-auto">
+                <form id="formFuncionario" onsubmit="salvarFuncionario(event)" class="space-y-4">
+                    <div><label class="block font-semibold mb-1 text-sm">Nome</label><input type="text" id="funcNome" class="w-full border rounded-lg p-3 text-base" required></div>
+                    <div><label class="block font-semibold mb-1 text-sm">E-mail de Acesso</label><input type="email" id="funcEmail" class="w-full border rounded-lg p-3 text-base" required></div>
+                    <div class="pt-4 flex justify-end space-x-3 border-t">
+                        <button type="button" class="bg-gray-200 text-gray-800 px-5 py-3 rounded-lg font-semibold" onclick="toggleModal('modalFuncionario')">Cancelar</button>
+                        <button type="submit" class="bg-orange-600 text-white px-5 py-3 rounded-lg font-semibold">Salvar Funcionário</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Dívida -->
+    <div id="modalDivida" class="modal fixed inset-0 bg-black bg-opacity-60 z-50 justify-center items-center p-4">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col">
+            <div class="flex justify-between items-center p-5 border-b">
+                <h3 class="text-xl font-bold">Nova Dívida</h3>
+                <button onclick="toggleModal('modalDivida')" class="text-gray-400 hover:text-red-500 p-1"><i class="fas fa-times fa-lg"></i></button>
+            </div>
+            <div class="p-5 overflow-y-auto">
+                <form id="formDivida" onsubmit="salvarDivida(event)" class="space-y-4">
+                    <div><label class="block font-semibold mb-1 text-sm">Devedor</label>
+                        <select id="divDevedorSelect" class="w-full border rounded-lg p-3 text-base bg-white" required></select>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div><label class="block font-semibold mb-1 text-sm">Valor (R$)</label><input type="number" step="0.01" id="divValor" class="w-full border rounded-lg p-3 text-base" required></div>
+                        <div><label class="block font-semibold mb-1 text-sm">Vencimento</label><input type="date" id="divVencimento" class="w-full border rounded-lg p-3 text-base" required></div>
+                    </div>
+                    <div><label class="block font-semibold mb-1 text-sm">Motivo / Descrição</label><input type="text" id="divMotivo" class="w-full border rounded-lg p-3 text-base" required></div>
+                    <div class="pt-4 flex justify-end space-x-3 border-t">
+                        <button type="button" class="bg-gray-200 text-gray-800 px-5 py-3 rounded-lg font-semibold" onclick="toggleModal('modalDivida')">Cancelar</button>
+                        <button type="submit" class="bg-green-600 text-white px-5 py-3 rounded-lg font-semibold">Salvar Dívida</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- Modal Abatimento Parcial -->
+    <div id="modalAbatimento" class="modal fixed inset-0 bg-black bg-opacity-60 z-50 justify-center items-center p-4">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-md">
+            <div class="flex justify-between items-center p-5 border-b">
+                <div>
+                    <h3 class="text-xl font-bold">Abater parte da dívida</h3>
+                    <p class="text-xs text-gray-500 mt-1" id="abatimentoResumo"></p>
+                </div>
+                <button onclick="toggleModal('modalAbatimento')" class="text-gray-400 hover:text-red-500 p-1">
+                    <i class="fas fa-times fa-lg"></i>
+                </button>
+            </div>
+            <form id="formAbatimento" onsubmit="registrarAbatimento(event)" class="p-5 space-y-4">
+                <input type="hidden" id="abatimentoDividaId">
+                <div class="bg-blue-50 border border-blue-100 rounded-lg p-4 text-sm">
+                    <div class="flex justify-between">
+                        <span class="text-gray-600">Saldo atual:</span>
+                        <strong id="abatimentoSaldoAtual" class="text-blue-700">R$ 0,00</strong>
+                    </div>
+                    <div class="flex justify-between mt-1">
+                        <span class="text-gray-600">Valor original:</span>
+                        <span id="abatimentoValorOriginal">R$ 0,00</span>
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-semibold mb-1 text-sm">Valor a abater (R$)</label>
+                    <input type="number" step="0.01" min="0.01" id="abatimentoValor"
+                           class="w-full border rounded-lg p-3 text-base" required>
+                    <p class="text-xs text-gray-500 mt-1">O valor informado será descontado do saldo da dívida.</p>
+                </div>
+                <div>
+                    <label class="block font-semibold mb-1 text-sm">Observação (opcional)</label>
+                    <input type="text" id="abatimentoObservacao" maxlength="120"
+                           placeholder="Ex.: pagamento em dinheiro"
+                           class="w-full border rounded-lg p-3 text-base">
+                </div>
+                <div class="pt-4 flex justify-end space-x-3 border-t">
+                    <button type="button" class="bg-gray-200 text-gray-800 px-5 py-3 rounded-lg font-semibold"
+                            onclick="toggleModal('modalAbatimento')">Cancelar</button>
+                    <button type="submit" class="bg-orange-600 text-white px-5 py-3 rounded-lg font-semibold">
+                        <i class="fas fa-coins mr-2"></i>Registrar Abatimento
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Emissão Pix / Boleto -->
+    <div id="modalCobrancaAPI" class="modal fixed inset-0 bg-black bg-opacity-60 z-50 justify-center items-center p-4">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-md p-6 text-center">
+            <h3 class="text-xl font-bold mb-1" id="apiTituloModal">Cobrança Gerada via API</h3>
+            <p class="text-xs text-gray-500 mb-4" id="apiSubtituloModal">Boleto e Pix emitidos instantaneamente</p>
+            
+            <div class="bg-gray-100 p-4 rounded-xl mb-4 flex justify-center items-center">
+                <i class="fas fa-qrcode text-6xl text-gray-800"></i>
+            </div>
+
+            <div class="space-y-3 text-left mb-6">
+                <div>
+                    <label class="block text-xs font-bold text-gray-500 uppercase mb-1">Pix Copia e Cola:</label>
+                    <div class="flex">
+                        <input type="text" id="apiPixCode" readonly class="w-full border rounded-l-lg p-2 text-xs bg-gray-50 text-gray-600">
+                        <button onclick="copiarPixCode()" class="bg-blue-600 text-white px-3 rounded-r-lg text-xs font-semibold hover:bg-blue-700">Copiar</button>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-gray-500 uppercase mb-1">Link do Boleto Bancário:</label>
+                    <div class="flex">
+                        <input type="text" id="apiBoletoLink" readonly class="w-full border rounded-l-lg p-2 text-xs bg-gray-50 text-gray-600">
+                        <button onclick="abrirBoletoLink()" class="bg-green-600 text-white px-3 rounded-r-lg text-xs font-semibold hover:bg-green-700">Abrir</button>
+                    </div>
+                </div>
+            </div>
+
+            <button onclick="toggleModal('modalCobrancaAPI')" class="w-full bg-gray-800 text-white py-3 rounded-lg font-semibold text-sm">Fechar</button>
+        </div>
+    </div>
+
+    <!-- SCRIPT DE GESTÃO E PLANO FREEMIUM -->
+    <script>
+        let devedores = JSON.parse(localStorage.getItem('tk_devedores')) || [
+            { id: 1, nome: 'João Silva', telefone: '21998887766', email: 'joao@email.com', endereco: 'Rua Principal, 123' }
+        ];
+        
+        let funcionarios = JSON.parse(localStorage.getItem('tk_funcionarios')) || [];
+        let dividas = JSON.parse(localStorage.getItem('tk_dividas')) || [
+            { id: 1, devedorId: 1, devedorNome: 'João Silva', motivo: 'Empréstimo Pessoal', valor: 1500.00, vencimento: '2026-05-15', status: 'pendente' }
+        ];
+
+        let configGateway = JSON.parse(localStorage.getItem('tk_config_gateway')) || { provedor: 'asaas', token: '', pixKey: '' };
+        let isAssinante = JSON.parse(localStorage.getItem('tk_assinante')) || false;
+
+        // Compatibilidade com dívidas já salvas antes da função de abatimento parcial.
+        dividas.forEach(d => {
+            if (typeof d.valorPago !== 'number') d.valorPago = 0;
+            if (!Array.isArray(d.pagamentos)) d.pagamentos = [];
+        });
+
+        function salvarLocal() {
+            localStorage.setItem('tk_devedores', JSON.stringify(devedores));
+            localStorage.setItem('tk_funcionarios', JSON.stringify(funcionarios));
+            localStorage.setItem('tk_dividas', JSON.stringify(dividas));
+            localStorage.setItem('tk_config_gateway', JSON.stringify(configGateway));
+            localStorage.setItem('tk_assinante', JSON.stringify(isAssinante));
+            atualizarTela();
+        }
+
+        function simularAssinatura() {
+            isAssinante = !isAssinante;
+            salvarLocal();
+            alert(isAssinante ? 'Parabéns! Plano Profissional do TK Cobranças ativado com sucesso!' : 'Plano Profissional desativado.');
+        }
+
+        function salvarConfigGateway() {
+            configGateway.provedor = document.getElementById('gatewayProvedor').value;
+            configGateway.token = document.getElementById('gatewayToken').value;
+            configGateway.pixKey = document.getElementById('gatewayPixKey').value;
+            salvarLocal();
+            alert('Configurações de gateway salvas com sucesso!');
+        }
+
+        function switchView(viewId) {
+            document.querySelectorAll('.view-section').forEach(el => el.classList.remove('active'));
+            document.querySelectorAll('.nav-btn').forEach(el => el.classList.remove('bg-gray-800'));
+            document.getElementById('view-' + viewId).classList.add('active');
+            event.currentTarget.classList.add('bg-gray-800');
+            const sidebar = document.getElementById('sidebar');
+            if(!sidebar.classList.contains('-translate-x-full')) toggleSidebar();
+        }
+
+        function toggleSidebar() {
+            document.getElementById('sidebar').classList.toggle('-translate-x-full');
+            document.getElementById('sidebarOverlay').classList.toggle('hidden');
+        }
+
+        function toggleModal(modalId) {
+            const modal = document.getElementById(modalId);
+            modal.classList.toggle('active');
+            document.body.style.overflow = modal.classList.contains('active') ? 'hidden' : 'auto';
+        }
+
+        function abrirModalDevedor() { 
+            if (!isAssinante && devedores.length >= 10) {
+                alert('⚠️ Limite do Plano Gratuito atingido (10 devedores).\nFaça upgrade para o Plano Profissional do TK Cobranças para cadastros ilimitados!');
+                switchView('assinatura');
+                return;
+            }
+            document.getElementById('formDevedor').reset(); 
+            toggleModal('modalDevedor'); 
+        }
+
+        function abrirModalFuncionario() { 
+            if (!isAssinante) {
+                alert('⚠️ O controle de funcionários é exclusivo para assinantes do Plano Profissional.');
+                switchView('assinatura');
+                return;
+            }
+            document.getElementById('formFuncionario').reset(); 
+            toggleModal('modalFuncionario'); 
+        }
+
+        function abrirModalDivida() {
+            const select = document.getElementById('divDevedorSelect');
+            select.innerHTML = '';
+            if(devedores.length === 0) { alert('Cadastre um devedor primeiro!'); abrirModalDevedor(); return; }
+            devedores.forEach(d => {
+                let opt = document.createElement('option');
+                opt.value = d.id;
+                opt.textContent = d.nome;
+                select.appendChild(opt);
+            });
+            document.getElementById('formDivida').reset();
+            toggleModal('modalDivida');
+        }
+
+        function salvarDevedor(e) {
+            e.preventDefault();
+            devedores.push({
+                id: Date.now(),
+                nome: document.getElementById('devNome').value,
+                telefone: document.getElementById('devTel').value,
+                email: document.getElementById('devEmail').value,
+                endereco: document.getElementById('devEnd').value
+            });
+            salvarLocal();
+            toggleModal('modalDevedor');
+        }
+
+        function salvarFuncionario(e) {
+            e.preventDefault();
+            funcionarios.push({
+                id: Date.now(),
+                nome: document.getElementById('funcNome').value,
+                email: document.getElementById('funcEmail').value
+            });
+            salvarLocal();
+            toggleModal('modalFuncionario');
+        }
+
+        function excluirDevedor(id) {
+            if(confirm('Tem certeza? As dívidas vinculadas também serão removidas.')) {
+                devedores = devedores.filter(d => d.id !== id);
+                dividas = dividas.filter(d => d.devedorId !== id);
+                salvarLocal();
+            }
+        }
+
+        function excluirFuncionario(id) {
+            if(confirm('Deseja remover este funcionário?')) {
+                funcionarios = funcionarios.filter(f => f.id !== id);
+                salvarLocal();
+            }
+        }
+
+        function salvarDivida(e) {
+            e.preventDefault();
+            const devId = parseInt(document.getElementById('divDevedorSelect').value);
+            const devObj = devedores.find(d => d.id === devId);
+            dividas.push({
+                id: Date.now(),
+                devedorId: devId,
+                devedorNome: devObj ? devObj.nome : 'Desconhecido',
+                motivo: document.getElementById('divMotivo').value,
+                valor: parseFloat(document.getElementById('divValor').value),
+                vencimento: document.getElementById('divVencimento').value,
+                status: 'pendente',
+                valorPago: 0,
+                pagamentos: []
+            });
+            salvarLocal();
+            toggleModal('modalDivida');
+        }
+
+        function calcularValorAtualizado(d) {
+            const saldo = obterSaldoDivida(d);
+
+            if (d.status === 'pago' || saldo <= 0.009) return 0;
+
+            let hoje = new Date();
+            let venc = new Date(d.vencimento);
+
+            if(venc < hoje) {
+                let diffTime = Math.abs(hoje - venc);
+                let diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+                let mesesAtraso = diffDays / 30;
+                let multa = saldo * 0.02;
+                let juros = saldo * 0.01 * mesesAtraso;
+                return saldo + multa + juros;
+            }
+            return saldo;
+        }
+
+        function gerarCobrancaAPI(nomeDevedor, valorAtual) {
+            if (!isAssinante) {
+                alert('⚠️ A emissão automatizada de Pix e Boletos via API é exclusiva para assinantes.');
+                switchView('assinatura');
+                return;
+            }
+            if(!configGateway.token) {
+                alert('Configure seu Token de API na aba "Gateway de Pagamento" antes de emitir cobranças.');
+                switchView('gateway');
+                return;
+            }
+
+            document.getElementById('apiTituloModal').textContent = `Cobrança para ${nomeDevedor}`;
+            document.getElementById('apiSubtituloModal').textContent = `Valor: R$ ${valorAtual.toFixed(2)} • Gerado via ${configGateway.provedor.toUpperCase()}`;
+            document.getElementById('apiPixCode').value = `00020126580014br.gov.bcb.pix0136${configGateway.pixKey || 'suachavepix@empresa.com'}5204000053039865802BR5925${nomeDevedor}6009SAO_PAULO62070503***6304ABCD`;
+            document.getElementById('apiBoletoLink').value = `https://${configGateway.provedor}.com/cobranca/pdf/${Math.random().toString(36).substring(7)}`;
+            
+            toggleModal('modalCobrancaAPI');
+        }
+
+        function copiarPixCode() {
+            const copyText = document.getElementById('apiPixCode');
+            copyText.select();
+            navigator.clipboard.writeText(copyText.value);
+            alert('Código Pix Copia e Cola copiado para a área de transferência!');
+        }
+
+        function abrirBoletoLink() {
+            window.open(document.getElementById('apiBoletoLink').value, '_blank');
+        }
+
+        function obterSaldoDivida(d) {
+            const pago = Number(d.valorPago || 0);
+            return Math.max(0, Number(d.valor || 0) - pago);
+        }
+
+        function obterValorBaseParaJuros(d) {
+            return obterSaldoDivida(d);
+        }
+
+        function abrirModalAbatimento(id) {
+            const div = dividas.find(d => d.id === id);
+            if (!div || div.status === 'pago') {
+                alert('Esta dívida já está quitada.');
+                return;
+            }
+
+            const saldo = obterSaldoDivida(div);
+            const atualizado = calcularValorAtualizado(div);
+
+            if (saldo <= 0.009) {
+                div.status = 'pago';
+                salvarLocal();
+                alert('Esta dívida já foi totalmente quitada.');
+                return;
+            }
+
+            document.getElementById('formAbatimento').reset();
+            document.getElementById('abatimentoDividaId').value = div.id;
+            document.getElementById('abatimentoSaldoAtual').textContent =
+                `R$ ${atualizado.toLocaleString('pt-BR', {minimumFractionDigits: 2})}`;
+            document.getElementById('abatimentoValorOriginal').textContent =
+                `R$ ${div.valor.toLocaleString('pt-BR', {minimumFractionDigits: 2})}`;
+            document.getElementById('abatimentoValor').max = atualizado.toFixed(2);
+            document.getElementById('abatimentoResumo').textContent =
+                `${div.devedorNome} • ${div.motivo}`;
+            toggleModal('modalAbatimento');
+        }
+
+        function registrarAbatimento(e) {
+            e.preventDefault();
+
+            const id = Number(document.getElementById('abatimentoDividaId').value);
+            const div = dividas.find(d => d.id === id);
+            if (!div) return;
+
+            const valorInformado = Number(document.getElementById('abatimentoValor').value);
+            const saldoAtualizado = calcularValorAtualizado(div);
+
+            if (!Number.isFinite(valorInformado) || valorInformado <= 0) {
+                alert('Informe um valor válido para o abatimento.');
+                return;
+            }
+
+            if (valorInformado > saldoAtualizado + 0.009) {
+                alert(`O abatimento não pode ser maior que o saldo atual de R$ ${saldoAtualizado.toFixed(2)}.`);
+                return;
+            }
+
+            if (!Array.isArray(div.pagamentos)) div.pagamentos = [];
+            if (typeof div.valorPago !== 'number') div.valorPago = 0;
+
+            div.valorPago += valorInformado;
+            div.pagamentos.push({
+                id: Date.now(),
+                valor: valorInformado,
+                data: new Date().toISOString(),
+                observacao: document.getElementById('abatimentoObservacao').value.trim()
+            });
+
+            const novoSaldo = obterSaldoDivida(div);
+
+            if (novoSaldo <= 0.009) {
+                div.valorPago = Number(div.valor);
+                div.status = 'pago';
+                div.dataPagamento = new Date().toISOString();
+                toggleModal('modalAbatimento');
+                salvarLocal();
+                gerarReciboPDF(div, 'integral');
+                alert('Dívida quitada! O último abatimento completou o valor devido.');
+            } else {
+                div.status = 'pendente';
+                toggleModal('modalAbatimento');
+                salvarLocal();
+                gerarReciboPDF(div, 'parcial', valorInformado);
+                alert(`Abatimento registrado com sucesso! Saldo restante: R$ ${calcularValorAtualizado(div).toFixed(2)}`);
+            }
+        }
+
+        function quitarDivida(id) {
+            const div = dividas.find(d => d.id === id);
+            if (!div || div.status === 'pago') return;
+
+            const valor = calcularValorAtualizado(div);
+            if (confirm(`Registrar pagamento integral de R$ ${valor.toFixed(2)} e quitar esta dívida?`)) {
+                if (typeof div.valorPago !== 'number') div.valorPago = 0;
+                div.valorPago = Number(div.valor);
+                div.status = 'pago';
+                div.dataPagamento = new Date().toISOString();
+                if (!Array.isArray(div.pagamentos)) div.pagamentos = [];
+                div.pagamentos.push({
+                    id: Date.now(),
+                    valor: valor,
+                    data: new Date().toISOString(),
+                    observacao: 'Quitação integral'
+                });
+                salvarLocal();
+                gerarReciboPDF(div, 'integral');
+            }
+        }
+
+        function marcarComoPago(id) {
+            let div = dividas.find(d => d.id === id);
+            if(div) {
+                div.status = div.status === 'pago' ? 'pendente' : 'pago';
+                salvarLocal();
+                if(div.status === 'pago') gerarReciboPDF(div, 'integral');
+            }
+        }
+
+        function excluirDivida(id) {
+            if(confirm('Deseja realmente excluir esta dívida?')) {
+                dividas = dividas.filter(d => d.id !== id);
+                salvarLocal();
+            }
+        }
+
+        function enviarWhatsApp(telefone, nome, valor) {
+            if(!telefone) { alert('Sem telefone cadastrado.'); return; }
+            let msg = `Olá ${nome}, passando para lembrar sobre o pagamento pendente no valor atualizado de R$ ${valor.toFixed(2)}.`;
+            window.open(`https://wa.me/55${telefone.replace(/\D/g,'')}?text=${encodeURIComponent(msg)}`, '_blank');
+        }
+
+        function gerarReciboPDF(div, tipoPagamento = 'integral', valorAbonado = 0) {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            doc.setFillColor(31, 41, 55);
+            doc.rect(0, 0, 210, 35, 'F');
+            doc.setTextColor(255, 255, 255);
+            doc.setFontSize(16);
+            
+            const isParcial = (tipoPagamento === 'parcial');
+            const titulo = isParcial ? "TK COBRANCAS - RECIBO DE PAGAMENTO PARCIAL" : "TK COBRANCAS - RECIBO DE QUITACAO";
+            
+            doc.text(titulo, 14, 22);
+
+            doc.setTextColor(50, 50, 50);
+            doc.setFontSize(12);
+            doc.text(`Data de Emissao: ${new Date().toLocaleDateString('pt-BR')}`, 14, 50);
+            doc.text(`Recebemos de: ${div.devedorNome}`, 14, 65);
+            
+            const valorExibir = isParcial ? valorAbonado : div.valor;
+            doc.text(`A quantia de: R$ ${valorExibir.toFixed(2)}`, 14, 75);
+            doc.text(`Referente a: ${div.motivo}`, 14, 85);
+            
+            if (isParcial) {
+                const saldoRestante = calcularValorAtualizado(div);
+                doc.text(`Saldo Restante: R$ ${saldoRestante.toFixed(2)}`, 14, 95);
+                
+                doc.setFillColor(254, 243, 199); 
+                doc.rect(14, 105, 182, 20, 'F');
+                doc.setTextColor(180, 83, 9); 
+                doc.setFontSize(14);
+                doc.text("STATUS: PAGAMENTO PARCIAL REGISTRADO", 20, 118);
+            } else {
+                doc.setFillColor(240, 253, 244); 
+                doc.rect(14, 100, 182, 20, 'F');
+                doc.setTextColor(22, 101, 52); 
+                doc.setFontSize(14);
+                doc.text("STATUS: QUITADO COM SUCESSO", 20, 113);
+            }
+
+            const nomeArquivo = isParcial ? `recibo_parcial_${div.devedorNome.replace(/\s+/g,'_')}.pdf` : `recibo_${div.devedorNome.replace(/\s+/g,'_')}.pdf`;
+            doc.save(nomeArquivo);
+        }
+
+        function fazerBackup() {
+            let dados = { devedores, funcionarios, dividas, configGateway, isAssinante };
+            let blob = new Blob([JSON.stringify(dados, null, 2)], {type: 'application/json'});
+            let url = URL.createObjectURL(blob);
+            let a = document.createElement('a');
+            a.href = url;
+            a.download = `backup_tk_cobrancas_${new Date().toISOString().slice(0,10)}.json`;
+            a.click();
+        }
+
+        function gerarPDFRelatorio() {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            doc.setFillColor(31, 41, 55);
+            doc.rect(0, 0, 210, 30, 'F');
+            doc.setTextColor(255, 255, 255);
+            doc.setFontSize(18);
+            doc.text("TK Cobrancas - Relatorio Financeiro", 14, 18);
+            doc.save(`relatorio_tk_${new Date().toISOString().slice(0,10)}.pdf`);
+        }
+
+        function atualizarTela() {
+            renderizarTabela();
+            renderizarDevedores();
+            renderizarFuncionarios();
+            atualizarCards();
+            
+            if(configGateway.provedor) document.getElementById('gatewayProvedor').value = configGateway.provedor;
+            if(configGateway.token) document.getElementById('gatewayToken').value = configGateway.token;
+            if(configGateway.pixKey) document.getElementById('gatewayPixKey').value = configGateway.pixKey;
+
+            const subTexto = document.getElementById('sidebarUsoTexto');
+            const subStatus = document.getElementById('sidebarStatusPlano');
+            const badgePlano = document.getElementById('badgePlanoAtual');
+            const nomePlano = document.getElementById('nomePlanoAtual');
+            const btnAssinar = document.getElementById('btnAssinarPlano');
+
+            if(isAssinante) {
+                subStatus.className = "text-green-400 font-bold block mb-1";
+                subStatus.innerHTML = `<i class="fas fa-circle text-[8px] mr-1"></i> Plano Profissional Ativo`;
+                subTexto.textContent = `Cadastros: Ilimitados`;
+                badgePlano.textContent = "Plano Profissional";
+                nomePlano.textContent = "Acesso Total Ilimitado";
+                btnAssinar.textContent = "Cancelar Assinatura (Simulação)";
+                btnAssinar.className = "w-full bg-red-100 text-red-700 font-bold py-3 rounded-xl shadow hover:bg-red-200 transition";
+            } else {
+                subStatus.className = "text-blue-400 font-bold block mb-1";
+                subStatus.innerHTML = `<i class="fas fa-circle text-[8px] mr-1"></i> Plano Gratuito`;
+                subTexto.textContent = `Devedores: ${devedores.length}/10 usados`;
+                badgePlano.textContent = "Plano Gratuito";
+                nomePlano.textContent = "Até 10 Devedores";
+                btnAssinar.textContent = "Assinar Plano Profissional Agora";
+                btnAssinar.className = "w-full bg-white text-blue-700 font-bold py-3 rounded-xl shadow hover:bg-blue-50 transition";
+            }
+        }
+
+        function atualizarCards() {
+            let totalReceber = 0;
+            let vencidas = 0;
+            let recebidoMes = 0;
+            let hoje = new Date().toISOString().slice(0,10);
+
+            dividas.forEach(d => {
+                let valorAtual = calcularValorAtualizado(d);
+                if(d.status === 'pendente') {
+                    totalReceber += valorAtual;
+                    if(d.vencimento < hoje) vencidas += valorAtual;
+                } else if(d.status === 'pago') {
+                    if (Array.isArray(d.pagamentos) && d.pagamentos.length) {
+                        d.pagamentos.forEach(p => {
+                            const dataPagamento = new Date(p.data);
+                            if (dataPagamento.getMonth() === new Date().getMonth() &&
+                                dataPagamento.getFullYear() === new Date().getFullYear()) {
+                                recebidoMes += Number(p.valor || 0);
+                            }
+                        });
+                    } else {
+                        recebidoMes += Number(d.valor || 0);
+                    }
+                } else if (Array.isArray(d.pagamentos)) {
+                    // Pagamentos parciais entram no recebido do mês mesmo com saldo pendente.
+                    d.pagamentos.forEach(p => {
+                        const dataPagamento = new Date(p.data);
+                        if (dataPagamento.getMonth() === new Date().getMonth() &&
+                            dataPagamento.getFullYear() === new Date().getFullYear()) {
+                            recebidoMes += Number(p.valor || 0);
+                        }
+                    });
+                }
+            });
+
+            document.getElementById('cardTotalReceber').textContent = `R$ ${totalReceber.toLocaleString('pt-BR', {minimumFractionDigits: 2})}`;
+            document.getElementById('cardQtdDevedores').textContent = devedores.length;
+            document.getElementById('cardDividasVencidas').textContent = `R$ ${vencidas.toLocaleString('pt-BR', {minimumFractionDigits: 2})}`;
+            document.getElementById('cardRecebidoMes').textContent = `R$ ${recebidoMes.toLocaleString('pt-BR', {minimumFractionDigits: 2})}`;
+
+            document.getElementById('relRecebido').textContent = `R$ ${recebidoMes.toLocaleString('pt-BR', {minimumFractionDigits: 2})}`;
+            document.getElementById('relPendente').textContent = `R$ ${totalReceber.toLocaleString('pt-BR', {minimumFractionDigits: 2})}`;
+            document.getElementById('relVencido').textContent = `R$ ${vencidas.toLocaleString('pt-BR', {minimumFractionDigits: 2})}`;
+        }
+
+        function renderizarTabela() {
+            const tbody = document.getElementById('tabelaDividasBody');
+            const filtro = document.getElementById('filtroStatus').value;
+            const busca = document.getElementById('inputBusca').value.toLowerCase();
+            tbody.innerHTML = '';
+
+            let filtradas = dividas.filter(d => {
+                let matchBusca = d.devedorNome.toLowerCase().includes(busca) || d.motivo.toLowerCase().includes(busca);
+                let matchStatus = filtro === '' || d.status === filtro;
+                return matchBusca && matchStatus;
+            });
+
+            if(filtradas.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-gray-400">Nenhum registro encontrado.</td></tr>`;
+                return;
+            }
+
+            filtradas.forEach(d => {
+                let hoje = new Date().toISOString().slice(0,10);
+                let valorAtual = calcularValorAtualizado(d);
+                let statusBadge = '';
+
+                if(d.status === 'pago') {
+                    statusBadge = `<span class="bg-green-100 text-green-800 py-1 px-2.5 rounded-lg text-xs font-bold">Pago</span>`;
+                } else if(d.vencimento < hoje) {
+                    statusBadge = `<span class="bg-red-100 text-red-800 py-1 px-2.5 rounded-lg text-xs font-bold">Vencido (+Juros)</span>`;
+                } else {
+                    statusBadge = `<span class="bg-yellow-100 text-yellow-800 py-1 px-2.5 rounded-lg text-xs font-bold">Em dia</span>`;
+                }
+
+                let devObj = devedores.find(x => x.id === d.devedorId);
+                let tel = devObj ? devObj.telefone : '';
+
+                tbody.innerHTML += `
+                    <tr class="hover:bg-gray-50">
+                        <td class="p-4 font-semibold">${d.devedorNome}</td>
+                        <td class="p-4 text-gray-500">${d.motivo}</td>
+                        <td class="p-4 text-gray-400">R$ ${d.valor.toFixed(2)}</td>
+                        <td class="p-4 font-bold ${d.status === 'pago' ? 'line-through text-gray-400' : 'text-blue-600'}">
+                            R$ ${valorAtual.toFixed(2)}
+                            ${Number(d.valorPago || 0) > 0 && d.status !== 'pago' ? `<div class="text-[11px] text-green-600 font-semibold mt-1">Abatido: R$ ${Number(d.valorPago).toFixed(2)}</div>` : ''}
+                        </td>
+                        <td class="p-4">${d.vencimento.split('-').reverse().join('/')}</td>
+                        <td class="p-4">${statusBadge}</td>
+                        <td class="p-4 text-center space-x-1">
+                            ${d.status !== 'pago' ? `<button onclick="abrirModalAbatimento(${d.id})" class="text-orange-500 hover:text-orange-700 p-1" title="Abater parte da dívida"><i class="fas fa-coins fa-lg"></i></button>` : ''}
+                            <button onclick="gerarCobrancaAPI('${d.devedorNome}', ${valorAtual})" class="text-purple-600 hover:text-purple-800 p-1" title="Gerar Pix / Boleto (API)"><i class="fas fa-barcode fa-lg"></i></button>
+                            <button onclick="enviarWhatsApp('${tel}', '${d.devedorNome}', ${valorAtual})" class="text-green-500 hover:text-green-700 p-1" title="Enviar WhatsApp"><i class="fab fa-whatsapp fa-xl"></i></button>
+                            ${d.status !== 'pago' ? `<button onclick="marcarComoPago(${d.id})" class="text-blue-500 hover:text-blue-700 p-1" title="Quitar dívida integralmente / Gerar Recibo"><i class="fas fa-check-circle fa-xl"></i></button>` : ''}
+                            <button onclick="excluirDivida(${d.id})" class="text-red-400 hover:text-red-600 p-1" title="Excluir"><i class="fas fa-trash fa-lg"></i></button>
+                        </td>
+                    </tr>
+                `;
+            });
+        }
+
+        function renderizarDevedores() {
+            const grid = document.getElementById('gridDevedores');
+            grid.innerHTML = devedores.length === 0 ? `<p class="text-gray-400">Nenhum devedor cadastrado.</p>` : '';
+            devedores.forEach(d => {
+                let divAtivas = dividas.filter(x => x.devedorId === d.id && x.status === 'pendente').length;
+                grid.innerHTML += `
+                    <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-200">
+                        <div class="flex justify-between items-start mb-3">
+                            <div><h3 class="font-bold text-base text-gray-900">${d.nome}</h3><p class="text-xs text-gray-500">${d.email || 'Sem e-mail'}</p></div>
+                            <span class="${divAtivas > 0 ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'} text-xs px-2 py-1 rounded font-bold">${divAtivas} Dívida(s)</span>
+                        </div>
+                        <p class="text-sm text-gray-600 mb-2"><i class="fas fa-phone text-gray-400 mr-2"></i>${d.telefone || 'Não informado'}</p>
+                        <div class="flex justify-between items-center border-t pt-3">
+                            <button onclick="excluirDevedor(${d.id})" class="text-red-500 hover:bg-red-50 px-3 py-1.5 rounded text-sm font-semibold"><i class="fas fa-trash mr-1"></i> Excluir</button>
+                            <button onclick="enviarWhatsApp('${d.telefone}', '${d.nome}', 0)" class="text-green-600 hover:bg-green-50 px-3 py-1.5 rounded text-sm font-semibold"><i class="fab fa-whatsapp mr-1"></i> Cobrar</button>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        function renderizarFuncionarios() {
+            const grid = document.getElementById('gridFuncionarios');
+            grid.innerHTML = funcionarios.length === 0 ? `<p class="text-gray-400">Nenhum funcionário cadastrado no plano atual.</p>` : '';
+            funcionarios.forEach(f => {
+                grid.innerHTML += `
+                    <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-200">
+                        <h3 class="font-bold text-base text-gray-900">${f.nome}</h3>
+                        <p class="text-xs text-gray-500 mb-4">${f.email}</p>
+                        <div class="flex justify-end border-t pt-3">
+                            <button onclick="excluirFuncionario(${f.id})" class="text-red-500 hover:bg-red-50 px-3 py-1.5 rounded text-sm font-semibold"><i class="fas fa-trash mr-1"></i> Remover</button>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        function filtrarDados() { renderizarTabela(); }
+        atualizarTela();
+    </script>
+</body>
+</html>
